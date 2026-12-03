@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>QoS Live Monitor</title>
+<style>
+:root{
+  --bg1:#0a0f1f;--bg2:#101a36;--card:rgba(255,255,255,.055);--card-b:rgba(255,255,255,.11);--input:rgba(255,255,255,.07);
+  --text:#e9eef9;--muted:#95a3c0;--accent:#5aa9ff;--accent2:#8b7bff;
+  --pass:#3ddc97;--fail:#ff5c6c;--warn:#ffc24a;--mute:#8793ad;--grid:rgba(255,255,255,.08);
+  --shadow:0 8px 30px rgba(0,0,0,.35);--bar:rgba(10,15,31,.86);
+}
+@media (prefers-color-scheme:light){:root{
+  --bg1:#eef2fb;--bg2:#dfe7f8;--card:rgba(255,255,255,.86);--card-b:rgba(20,40,90,.12);--input:#fff;
+  --text:#18223b;--muted:#5d6b88;--accent:#2468d8;--accent2:#6a4df0;
+  --pass:#0f9a5b;--fail:#d6313f;--warn:#a87000;--mute:#66728c;--grid:rgba(20,40,90,.10);
+  --shadow:0 8px 24px rgba(30,50,110,.12);--bar:rgba(238,242,251,.9);}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;min-height:100vh;color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45;
+  background:radial-gradient(1200px 600px at 8% -10%,color-mix(in srgb,var(--accent2) 28%,transparent),transparent 60%),
+             radial-gradient(900px 500px at 100% 0%,color-mix(in srgb,var(--accent) 26%,transparent),transparent 60%),
+             linear-gradient(160deg,var(--bg1),var(--bg2));background-attachment:fixed}
+.wrap{max-width:1260px;margin:0 auto;padding:20px 18px 90px}
+[hidden]{display:none!important}
+/* header */
+.hero{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.brand h1{margin:0;font-size:25px;letter-spacing:-.01em;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand h1 .t{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand .sub{color:var(--muted);font-size:13px;margin-top:2px}
+.live{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;letter-spacing:.08em;padding:4px 11px;border-radius:999px;
+  border:1px solid var(--card-b);background:var(--card);color:var(--text)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--pass);animation:pulse 1.6s infinite}
+.live.off i{background:var(--warn);animation:none}.live.down i{background:var(--fail);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pass) 70%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ring{position:relative;width:52px;height:52px}.ring svg{transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:13px}
+.nexttxt{font-size:12px;color:var(--muted);min-width:118px}.nexttxt strong{color:var(--text);display:block;font-size:14px}
+button,.btn{font:inherit;font-size:13px;font-weight:600;color:var(--text);cursor:pointer;padding:9px 16px;border-radius:10px;text-decoration:none;display:inline-block;
+  border:1px solid var(--card-b);background:var(--card);transition:transform .12s,border-color .12s,opacity .12s}
+button:hover,.btn:hover{transform:translateY(-1px);border-color:var(--accent)}button:active{transform:none}
+button:disabled{opacity:.55;cursor:default;transform:none}
+button.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff}
+button.danger{border-color:color-mix(in srgb,var(--fail) 55%,transparent);color:var(--fail)}
+button.sm{padding:6px 12px;font-size:12px;border-radius:8px}
+/* tabs */
+.tabs{display:flex;gap:6px;margin:6px 0 20px;padding:5px;border-radius:14px;background:var(--card);border:1px solid var(--card-b);width:max-content;max-width:100%;overflow:auto}
+.tabs button{border:none;background:transparent;padding:9px 20px;border-radius:10px;color:var(--muted)}
+.tabs button[aria-selected=true]{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+.tabs .cnt{margin-left:7px;font-size:11px;padding:1px 7px;border-radius:99px;background:color-mix(in srgb,var(--fail) 85%,transparent);color:#fff}
+/* banner + kpis */
+.banner{display:flex;align-items:center;gap:12px;padding:13px 18px;border-radius:14px;margin-bottom:16px;border:1px solid var(--card-b);font-weight:600}
+.banner .dot{width:12px;height:12px;border-radius:50%;flex:none}
+.banner.pass{background:color-mix(in srgb,var(--pass) 13%,transparent)}.banner.pass .dot{background:var(--pass)}
+.banner.fail{background:color-mix(in srgb,var(--fail) 14%,transparent)}.banner.fail .dot{background:var(--fail)}
+.banner.warn{background:color-mix(in srgb,var(--warn) 14%,transparent)}.banner.warn .dot{background:var(--warn)}
+.banner.mute{background:var(--card)}.banner.mute .dot{background:var(--mute)}
+.banner small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.kpis{display:grid;grid-template-columns:1.25fr repeat(4,1fr);gap:14px;margin-bottom:6px}
+.panel{background:var(--card);border:1px solid var(--card-b);border-radius:16px;box-shadow:var(--shadow);backdrop-filter:blur(8px)}
+.kpi{padding:16px 18px}.kpi .l{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.kpi .v{font-size:32px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi.p .v{color:var(--pass)}.kpi.f .v{color:var(--fail)}.kpi.w .v{color:var(--warn)}
+.gauge{display:flex;align-items:center;gap:16px;padding:14px 18px}
+.gauge svg{width:88px;height:88px;flex:none}.gauge .l{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.gauge .v{font-size:30px;font-weight:700}
+h2{font-size:14px;margin:24px 0 12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+/* cards */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(370px,1fr));gap:16px}
+.card{padding:16px 18px 14px;position:relative;overflow:hidden}
+.card.enter{animation:rise .45s ease both}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--mute)}
+.card.pass::before{background:var(--pass)}.card.fail::before{background:var(--fail)}.card.warn::before{background:var(--warn)}
+.card.disabled{opacity:.72}
+.card::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;opacity:0;transition:opacity .2s;
+  background:linear-gradient(90deg,transparent,var(--accent),var(--accent2),transparent);background-size:200% 100%}
+.card.busy::after{opacity:1;animation:slide 1.1s linear infinite}
+@keyframes slide{from{background-position:200% 0}to{background-position:-200% 0}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.card h3{margin:0;font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.target{color:var(--muted);font-size:12px;word-break:break-all;margin:2px 0 6px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+.badge.pass{background:color-mix(in srgb,var(--pass) 18%,transparent);color:var(--pass)}
+.badge.fail{background:color-mix(in srgb,var(--fail) 18%,transparent);color:var(--fail)}
+.badge.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.badge.mute{background:color-mix(in srgb,var(--mute) 18%,transparent);color:var(--mute)}
+.series{margin-top:8px}.srow{display:flex;justify-content:space-between;align-items:baseline}
+.slabel{font-size:12px;color:var(--muted)}
+.big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}.big small{font-size:13px;color:var(--muted);font-weight:600;margin-left:3px}
+.delta{font-size:12px;margin-left:8px;font-weight:600}.delta.good{color:var(--pass)}.delta.bad{color:var(--fail)}.delta.flat{color:var(--muted)}
+.chart{width:100%;height:90px;display:block;margin-top:4px}
+.chart .gl{stroke:var(--grid);stroke-width:1}.chart .th{stroke:var(--fail);stroke-width:1.2;stroke-dasharray:5 4;opacity:.85}
+.chart .ln{fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.chart .dbad{fill:var(--fail)}.chart .dlast{fill:var(--accent);stroke:var(--bg1);stroke-width:2}
+.note{font-size:12px;color:var(--warn);margin-top:8px;word-break:break-word}.empty{color:var(--muted);font-size:13px;padding:14px 0}
+.extras{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chip{font-size:11px;padding:3px 8px;border-radius:7px;background:var(--grid);color:var(--muted)}
+.chip b{color:var(--text)}
+.cardfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--grid)}
+.cardfoot span{font-size:11px;color:var(--muted)}
+/* feed + table */
+.feed{padding:4px 0}
+.row{display:grid;grid-template-columns:150px 80px minmax(120px,1fr) 100px 100px 110px;gap:10px;align-items:center;padding:9px 16px;font-size:13px;border-bottom:1px solid var(--grid)}
+.row:last-child{border-bottom:none}
+.row.head{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;position:sticky;top:0;background:var(--bar);backdrop-filter:blur(6px);z-index:1}
+.row.new{animation:flash 1.6s ease}@keyframes flash{from{background:color-mix(in srgb,var(--accent) 22%,transparent)}to{background:transparent}}
+.mono{font-variant-numeric:tabular-nums}.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scroll{max-height:560px;overflow:auto}
+/* verdict tab */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+input[type=text],input[type=number],input[type=password],select{font:inherit;font-size:14px;color:var(--text);background:var(--input);border:1px solid var(--card-b);
+  border-radius:10px;padding:9px 12px;min-width:0}
+input:focus,select:focus{outline:2px solid color-mix(in srgb,var(--accent) 60%,transparent);outline-offset:1px;border-color:var(--accent)}
+select option{color:#18223b}
+.bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:16px}
+.bar{padding:12px 14px}.bar .top{display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px;font-weight:600}
+.bar .top span{color:var(--muted);font-weight:400;font-size:12px}
+.stack{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--grid)}
+.stack i{display:block;height:100%}.stack .p{background:var(--pass)}.stack .f{background:var(--fail)}.stack .o{background:var(--warn)}
+.matched{font-size:12px;color:var(--muted);margin:0 0 8px 4px}
+/* settings */
+.sgrid{display:grid;grid-template-columns:230px 1fr;gap:18px;align-items:start}
+.snav{padding:8px;position:sticky;top:12px}
+.snav button{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;border:none;background:transparent;border-radius:10px;padding:11px 12px;color:var(--muted)}
+.snav button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--text)}
+.snav .dot{width:9px;height:9px;border-radius:50%;background:var(--pass)}.snav .dot.off{background:var(--mute)}.snav .dot.err{background:var(--fail)}
+.sbody{padding:22px 24px}
+.sbody h3{margin:0 0 4px;font-size:19px}.sbody .lead{color:var(--muted);font-size:13px;margin:0 0 18px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px 20px}
+.field label.lab{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.field input[type=text],.field input[type=number],.field input[type=password]{width:100%}
+.field small{display:block;color:var(--muted);font-size:12px;margin-top:5px}
+.field em.err{display:block;color:var(--fail);font-size:12px;font-style:normal;margin-top:5px;font-weight:600}
+.field.haserr input{border-color:var(--fail)}
+.sub-h{margin:26px 0 4px;font-size:14px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:10px}
+.rule{border:1px solid var(--card-b);border-radius:12px;padding:12px 14px;background:var(--input)}
+.rule .rt{font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:6px}
+.rule .rt span{font-weight:700;color:var(--accent);font-size:12px}
+.rule .inrow{display:flex;align-items:center;gap:8px;margin-top:8px}.rule .inrow b{font-size:13px;color:var(--muted);min-width:34px}
+.rule input{width:100%}
+.switch{position:relative;display:inline-block;width:46px;height:26px;vertical-align:middle}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch .sl{position:absolute;inset:0;border-radius:99px;background:var(--grid);border:1px solid var(--card-b);transition:.2s;cursor:pointer}
+.switch .sl::before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;border-radius:50%;background:var(--muted);transition:.2s}
+.switch input:checked+.sl{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent}
+.switch input:checked+.sl::before{transform:translateX(20px);background:#fff}
+.switch input:focus-visible+.sl{outline:2px solid var(--accent);outline-offset:2px}
+.enrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:var(--input);border:1px solid var(--card-b);margin-bottom:18px}
+.enrow b{font-size:14px}.enrow small{color:var(--muted);display:block;font-size:12px}
+.savebar{position:fixed;left:0;right:0;bottom:0;padding:12px 18px;background:var(--bar);backdrop-filter:blur(10px);border-top:1px solid var(--card-b);z-index:5}
+.savebar .in{max-width:1260px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.savebar .msg{margin-right:auto;font-size:13px;color:var(--muted)}.savebar .msg b{color:var(--warn)}
+.errbox{background:color-mix(in srgb,var(--fail) 14%,transparent);border:1px solid var(--fail);border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:13px}
+.demobox{background:color-mix(in srgb,var(--accent) 13%,transparent);border:1px solid color-mix(in srgb,var(--accent) 50%,transparent);border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:13px}
+/* toast */
+#toasts{position:fixed;right:16px;bottom:78px;display:flex;flex-direction:column;gap:10px;z-index:9}
+.toast{background:var(--bar);border:1px solid var(--card-b);border-left:4px solid var(--accent);color:var(--text);padding:12px 16px;border-radius:12px;box-shadow:var(--shadow);
+  backdrop-filter:blur(10px);font-size:13px;max-width:340px;animation:rise .3s ease}
+.toast.bad{border-left-color:var(--fail)}.toast.good{border-left-color:var(--pass)}
+.foot{margin-top:26px;color:var(--muted);font-size:12px;text-align:center}
+@media (max-width:980px){.kpis{grid-template-columns:1fr 1fr}.gauge{grid-column:1/-1}.sgrid{grid-template-columns:1fr}.snav{position:static;display:flex;overflow:auto}
+  .snav button{white-space:nowrap}.row{grid-template-columns:1fr 1fr;gap:4px}.row.head{display:none}}
+@media (max-width:440px){.cards{grid-template-columns:1fr}.sbody{padding:16px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div class="brand">
+      <h1><span class="t">Network QoS Live Monitor</span><span class="live" id="live"><i></i><span id="livetxt">LIVE</span></span></h1>
+      <div class="sub" id="sub">Connecting...</div>
+    </div>
+    <div class="controls">
+      <div class="ring"><svg width="52" height="52" viewBox="0 0 54 54">
+        <circle cx="27" cy="27" r="22" fill="none" stroke="var(--grid)" stroke-width="5"/>
+        <circle id="ringp" cx="27" cy="27" r="22" fill="none" stroke="url(#rg)" stroke-width="5" stroke-linecap="round"
+          stroke-dasharray="138.2" stroke-dashoffset="138.2" style="transition:stroke-dashoffset .9s linear"/>
+        <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5aa9ff"/><stop offset="1" stop-color="#8b7bff"/></linearGradient></defs>
+      </svg><b id="ringt">-</b></div>
+      <div class="nexttxt"><strong id="nexttop">-</strong><span id="nextsub"></span></div>
+      <button class="primary" id="runbtn">Run all checks now</button>
+      <button id="pausebtn">Pause</button>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+    <button role="tab" data-tab="verdicts" aria-selected="false">Verdicts<span class="cnt" id="failcnt" hidden>0</span></button>
+    <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+  </div>
+
+  <!-- ============ OVERVIEW ============ -->
+  <section id="view-overview">
+    <div class="banner mute" id="banner"><span class="dot"></span><div id="bannertxt">Waiting for the first measurements...</div></div>
+    <div class="kpis">
+      <div class="panel gauge">
+        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--grid)" stroke-width="10"/>
+          <circle id="gring" cx="50" cy="50" r="40" fill="none" stroke="var(--pass)" stroke-width="10" stroke-linecap="round"
+            stroke-dasharray="251.3" stroke-dashoffset="251.3" transform="rotate(-90 50 50)" style="transition:stroke-dashoffset .8s ease,stroke .4s"/></svg>
+        <div><div class="l">Pass rate</div><div class="v" id="grate">-</div><div class="slabel" id="gsub"></div></div>
+      </div>
+      <div class="panel kpi"><div class="l">Measurements</div><div class="v" id="k_meas">0</div></div>
+      <div class="panel kpi p"><div class="l">Checks passed</div><div class="v" id="k_pass">0</div></div>
+      <div class="panel kpi f"><div class="l">Violations</div><div class="v" id="k_fail">0</div></div>
+      <div class="panel kpi w"><div class="l">Errors / tool missing</div><div class="v" id="k_oth">0</div></div>
+    </div>
+    <h2>Live test status</h2>
+    <div class="cards" id="cards"><div class="empty">Waiting for the first measurements...</div></div>
+    <h2>Latest verdicts</h2>
+    <div class="panel feed" id="feed"></div>
+  </section>
+
+  <!-- ============ VERDICTS ============ -->
+  <section id="view-verdicts" hidden>
+    <div class="bars" id="vbars"></div>
+    <div class="toolbar">
+      <select id="f_test" aria-label="Filter by test"><option value="">All tests</option><option value="ping">Ping</option><option value="http">HTTP</option>
+        <option value="ftp">FTP</option><option value="youtube">YouTube</option><option value="iperf">iPerf3</option></select>
+      <select id="f_verdict" aria-label="Filter by verdict"><option value="">All verdicts</option><option>PASS</option><option>FAIL</option>
+        <option>TIMEOUT</option><option>ERROR</option><option>NOT_FOUND</option><option>N/A</option></select>
+      <input type="text" id="f_q" placeholder="Search..." aria-label="Search verdicts" style="min-width:200px">
+      <span style="flex:1"></span>
+      <a class="btn sm" href="/api/export?kind=verdicts" download>Export verdicts CSV</a>
+      <a class="btn sm" href="/api/export?kind=all" download>Export all (ZIP)</a>
+      <button class="danger sm" id="resetbtn">Clear data</button>
+    </div>
+    <div class="matched" id="matched"></div>
+    <div class="panel"><div class="scroll" id="vtable"></div></div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section id="view-settings" hidden>
+    <div id="sbanner"></div>
+    <div class="sgrid">
+      <div class="panel snav" id="snav"></div>
+      <div class="panel sbody" id="sbody"><div class="empty">Loading settings...</div></div>
+    </div>
+  </section>
+
+  <div class="foot">Updates automatically &middot; green dot = within limit &middot; red dot = violation &middot; dashed line = configured limit</div>
+</div>
+
+<div class="savebar" id="savebar" hidden><div class="in">
+  <div class="msg" id="savemsg">No changes</div>
+  <button id="discardbtn">Discard changes</button>
+  <button class="primary" id="savebtn">Save and apply</button>
+</div></div>
+<div id="toasts"></div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var TESTS=["ping","http","ftp","youtube","iperf"];
+var state=null, offset=0, lastOk=0, chartId=0, firstLoad=true, firstCards=true;
+var seenFeed={}, seenFails={}, lastSig="", curTab="overview";
+
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]})}
+function fmt(v){var n=parseFloat(v);if(isNaN(n))return v===""||v==null?"-":esc(v);return (n===Math.floor(n))?String(n):String(Math.round(n*100)/100)}
+function cls(v){return({PASS:"pass",OK:"pass",FAIL:"fail",TIMEOUT:"warn",ERROR:"warn"})[v]||"mute"}
+function badge(v){return '<span class="badge '+cls(v)+'">'+esc(v)+'</span>'}
+function api(path,body){
+  var o=body===undefined?{cache:"no-store"}:{method:"POST",headers:{"X-Requested-With":"qos","Content-Type":"application/json"},body:JSON.stringify(body||{})};
+  return fetch(path,o).then(function(r){return r.json().then(function(j){return {ok:r.ok,status:r.status,data:j}})});
+}
+function toast(msg,kind){
+  var t=document.createElement("div");t.className="toast "+(kind||"");t.innerHTML=msg;$("toasts").appendChild(t);
+  setTimeout(function(){t.remove()},kind==="bad"?8000:4500);
+}
+
+/* ---------------- tabs ---------------- */
+function showTab(name,fromHash){
+  if(["overview","verdicts","settings"].indexOf(name)<0)name="overview";
+  curTab=name;
+  ["overview","verdicts","settings"].forEach(function(t){$("view-"+t).hidden=(t!==name)});
+  Array.prototype.forEach.call($("tabs").querySelectorAll("button"),function(b){b.setAttribute("aria-selected",b.dataset.tab===name?"true":"false")});
+  if(!fromHash&&location.hash!=="#"+name)history.replaceState(null,"","#"+name);
+  $("savebar").hidden=(name!=="settings");
+  if(name==="verdicts")loadVerdicts(true);
+  if(name==="settings"&&!work)loadSettings();
+  updateSaveBar();
+}
+$("tabs").addEventListener("click",function(e){var b=e.target.closest("button");if(b)showTab(b.dataset.tab)});
+window.addEventListener("hashchange",function(){showTab(location.hash.replace("#",""),true)});
+
+/* ---------------- charts + cards ---------------- */
+function chart(s){
+  var pts=s.points; if(!pts.length) return '<div class="empty">No data yet</div>';
+  var W=420,H=90,ml=4,mr=4,mt=8,mb=8,pw=W-ml-mr,ph=H-mt-mb,n=pts.length;
+  var vals=pts.map(function(p){return p[1]}), mx=Math.max.apply(null,vals);
+  var useThr=s.threshold!=null&&s.threshold<=3*Math.max(mx,0.0001);   // limit far off-scale: keep the data readable
+  var top=Math.max.apply(null,vals.concat(useThr?[s.threshold]:[]));
+  top=top>0?top*1.2:1;
+  function X(i){return n===1?ml+pw/2:ml+i*pw/(n-1)}function Y(v){return mt+ph*(1-v/top)}
+  var id="g"+(++chartId), line="", area="";
+  for(var i=0;i<n;i++){line+=(i?"L":"M")+X(i).toFixed(1)+","+Y(vals[i]).toFixed(1)}
+  area=line+"L"+X(n-1).toFixed(1)+","+(mt+ph)+"L"+X(0).toFixed(1)+","+(mt+ph)+"Z";
+  var o='<svg class="chart" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" role="img" aria-label="'+esc(s.label)+' trend">';
+  o+='<defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".38"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>';
+  o+='<line class="gl" x1="0" x2="'+W+'" y1="'+(mt+ph)+'" y2="'+(mt+ph)+'"/><path d="'+area+'" fill="url(#'+id+')"/>';
+  if(useThr){var ty=Y(s.threshold);o+='<line class="th" x1="0" x2="'+W+'" y1="'+ty.toFixed(1)+'" y2="'+ty.toFixed(1)+'"/>'}
+  if(n>1)o+='<path class="ln" d="'+line+'" vector-effect="non-scaling-stroke"/>';
+  for(var j=0;j<n;j++){
+    var bad=s.threshold!=null&&(s.lower_better?vals[j]>s.threshold:vals[j]<s.threshold);
+    if(bad)o+='<circle class="dbad" cx="'+X(j).toFixed(1)+'" cy="'+Y(vals[j]).toFixed(1)+'" r="3.5"><title>'+esc(pts[j][0])+' : '+fmt(vals[j])+' (violation)</title></circle>';
+  }
+  return o+'<circle class="dlast" cx="'+X(n-1).toFixed(1)+'" cy="'+Y(vals[n-1]).toFixed(1)+'" r="4.5"/></svg>';
+}
+function seriesBlock(s){
+  var pts=s.points, last=pts.length?pts[pts.length-1][1]:null, d="";
+  if(pts.length>1){
+    var prev=pts[pts.length-2][1], diff=last-prev, pct=prev?Math.abs(diff/prev*100):0, good=s.lower_better?diff<0:diff>0;
+    if(Math.abs(diff)<0.5||pct<5)d='<span class="delta flat">&#8212; steady</span>';
+    else d='<span class="delta '+(good?"good":"bad")+'">'+(diff>0?"&#9650; ":"&#9660; ")+fmt(Math.abs(Math.round(diff*100)/100))+'</span>';
+  }
+  var lim=s.threshold!=null?' &middot; limit '+(s.lower_better?"&le; ":"&ge; ")+fmt(s.threshold):"";
+  return '<div class="series"><div class="srow"><span class="slabel">'+esc(s.label)+lim+'</span><span class="big">'+(last==null?"-":fmt(last))+
+    '<small>'+esc(s.unit)+'</small>'+d+'</span></div>'+chart(s)+'</div>';
+}
+var XL={loss_pct:["Loss"," %"],rate_cap_mbps:["Rate cap"," Mbps"],jitter_ms:["Jitter"," ms"],retransmits:["Retransmits",""]};
+function card(t){
+  var h='<div class="panel card '+(t.status==="DISABLED"?"disabled ":"")+cls(t.status)+'" data-test="'+t.name+'"><h3>'+esc(t.label)+badge(t.status)+'</h3><div class="target">'+esc(t.target)+'</div>';
+  var has=t.series.some(function(s){return s.points.length});
+  if(t.status==="DISABLED"&&!has)h+='<div class="empty">This test is switched off.</div>';
+  else if(t.status==="WAITING")h+='<div class="empty">Waiting for the first result...</div>';
+  else if(!has&&!t.error)h+='<div class="empty">No successful measurement yet</div>';
+  t.series.forEach(function(s){if(s.points.length)h+=seriesBlock(s)});
+  var ex=Object.keys(t.extras).map(function(f){var m=XL[f]||[f,""];return '<span class="chip">'+esc(m[0])+' <b>'+fmt(t.extras[f])+esc(m[1])+'</b></span>'}).join("");
+  if(ex)h+='<div class="extras">'+ex+'</div>';
+  if(t.error)h+='<div class="note">'+esc(t.error)+'</div>';
+  h+='<div class="cardfoot"><span>'+(t.last_ts?"Last: "+esc(t.last_ts):"&nbsp;")+'</span>';
+  if(t.enabled)h+='<button class="sm" data-run="'+t.name+'">Run this test</button>';
+  else h+='<button class="sm" data-enable="'+t.name+'">Enable in Settings</button>';
+  return h+'</div></div>';
+}
+function banner(d){
+  var act=d.tests.filter(function(t){return t.enabled&&t.status!=="WAITING"});
+  var fails=act.filter(function(t){return t.status==="FAIL"}), warns=act.filter(function(t){return ["ERROR","TIMEOUT","NOT_FOUND"].indexOf(t.status)>=0});
+  var b=$("banner"),txt;
+  if(!act.length){b.className="banner mute";txt="Waiting for the first measurements..."}
+  else if(fails.length){b.className="banner fail";txt=fails.length+" test"+(fails.length>1?"s":"")+" outside thresholds<small>"+fails.map(function(t){return esc(t.label)}).join(", ")+"</small>"}
+  else if(warns.length){b.className="banner warn";txt="Some tests could not run<small>"+warns.map(function(t){return esc(t.label)+" ("+esc(t.status)+")"}).join(", ")+"</small>"}
+  else{b.className="banner pass";txt="All active tests are within thresholds<small>"+act.length+" of "+d.tests.filter(function(t){return t.enabled}).length+" enabled tests reporting</small>"}
+  $("bannertxt").innerHTML=txt;
+}
+function applyBusy(){
+  if(!state)return;
+  Array.prototype.forEach.call(document.querySelectorAll(".card[data-test]"),function(c){
+    c.classList.toggle("busy",!!state.running&&state.running_tests.indexOf(c.dataset.test)>=0);
+  });
+  var rb=$("runbtn");rb.disabled=!!state.running;rb.textContent=state.running?"Checking...":"Run all checks now";
+  Array.prototype.forEach.call(document.querySelectorAll("[data-run]"),function(b){b.disabled=!!state.running});
+}
+function renderOverview(){
+  var d=state,k=d.kpis;
+  $("k_meas").textContent=k.measurements;$("k_pass").textContent=k.pass;$("k_fail").textContent=k.fail;$("k_oth").textContent=k.other;
+  var g=$("gring"),rate=k.rate;
+  $("grate").textContent=rate==null?"-":rate+"%";
+  g.style.strokeDashoffset=String(251.3*(1-(rate==null?0:rate/100)));
+  g.style.stroke=rate==null?"var(--grid)":(rate>=90?"var(--pass)":(rate>=70?"var(--warn)":"var(--fail)"));
+  $("gsub").textContent=k.pass+" of "+(k.pass+k.fail)+" checks";
+  var fc=$("failcnt");fc.hidden=!k.fail;fc.textContent=k.fail;
+  banner(d);
+  var h="";d.tests.forEach(function(t){h+=card(t)});
+  var box=$("cards");box.innerHTML=h;
+  if(firstCards){Array.prototype.forEach.call(box.querySelectorAll(".card"),function(c){c.classList.add("enter")});firstCards=false}
+  var f='<div class="row head"><span>Time</span><span>Test</span><span>Metric</span><span>Value</span><span>Limit</span><span>Verdict</span></div>';
+  d.feed.forEach(function(r){
+    var key=r.ts+"|"+r.test+"|"+r.metric,isNew=!firstLoad&&!seenFeed[key];
+    f+='<div class="row mono'+(isNew?" new":"")+'"><span>'+esc(r.ts)+'</span><span>'+esc(r.test)+'</span><span>'+esc(r.metric)+'</span><span>'+fmt(r.value)+'</span><span>'+fmt(r.threshold)+'</span><span>'+badge(r.verdict)+'</span></div>';
+    seenFeed[key]=1;
+    if(r.verdict==="FAIL"&&!seenFails[key]){seenFails[key]=1;if(!firstLoad)toast("<strong>Threshold violated</strong><br>"+esc(r.test)+" / "+esc(r.metric)+" = "+fmt(r.value)+" (limit "+fmt(r.threshold)+")","bad")}
+  });
+  $("feed").innerHTML=f;firstLoad=false;
+}
+$("cards").addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;
+  if(b.dataset.run){b.disabled=true;api("/api/run",{tests:[b.dataset.run]}).then(function(){toast("Running "+esc(b.dataset.run)+" now...");poll()})}
+  if(b.dataset.enable){goSettings(b.dataset.enable)}
+});
+
+/* ---------------- header / polling ---------------- */
+function tick(){
+  if(!state)return;
+  var live=$("live"),lt=$("livetxt"),ok=(Date.now()-lastOk)<7000;
+  var now=Date.now()/1000+offset,ring=$("ringp"),C=138.2;
+  live.className="live";
+  if(!ok){live.className="live down";lt.textContent="OFFLINE";$("nexttop").textContent="Server not reachable";$("nextsub").textContent="";$("ringt").textContent="!";return}
+  if(state.paused){live.className="live off";lt.textContent="PAUSED";$("nexttop").textContent="Paused";$("nextsub").textContent="Press Resume";$("ringt").textContent="II";ring.style.strokeDashoffset=C;return}
+  lt.textContent="LIVE";
+  if(state.running||!state.next_run){$("nexttop").textContent="Checking...";$("nextsub").textContent="tests are running";$("ringt").textContent="...";ring.style.strokeDashoffset=0;return}
+  var rem=Math.max(0,Math.ceil(state.next_run-now)),frac=1-Math.min(1,rem/state.interval);
+  $("nexttop").textContent="Next check in "+rem+"s";$("nextsub").textContent="round #"+(state.cycles+1);
+  $("ringt").textContent=rem;ring.style.strokeDashoffset=String(C*(1-frac));
+}
+function poll(){
+  return api("/api/data").then(function(r){
+    var d=r.data;state=d;offset=d.server_time-Date.now()/1000;lastOk=Date.now();
+    $("pausebtn").textContent=d.paused?"Resume":"Pause";
+    $("sub").textContent=(d.demo?"DEMO mode (local test server) · ":"")+"Round #"+d.cycles+" · every "+d.interval+"s"+(d.last_run?" · last run "+new Date(d.last_run*1000).toLocaleTimeString():"");
+    // Only redraw when the measurements really changed -> no flicker
+    var sig=JSON.stringify([d.kpis,d.tests,d.feed]);
+    if(sig!==lastSig){lastSig=sig;renderOverview()}
+    applyBusy();tick();
+  }).catch(function(){tick()});
+}
+$("runbtn").onclick=function(){this.disabled=true;api("/api/run",{}).then(poll)};
+$("pausebtn").onclick=function(){api("/api/pause",{}).then(poll)};
+
+/* ---------------- verdicts tab ---------------- */
+var vSig="",vBusy=false;
+function loadVerdicts(force){
+  if(vBusy)return;vBusy=true;
+  var q="/api/verdicts?test="+encodeURIComponent($("f_test").value)+"&verdict="+encodeURIComponent($("f_verdict").value)+"&q="+encodeURIComponent($("f_q").value)+"&limit=300";
+  api(q).then(function(r){
+    vBusy=false;var d=r.data,sig=JSON.stringify(d);
+    if(!force&&sig===vSig)return;vSig=sig;
+    var bars="";
+    TESTS.forEach(function(t){
+      var s=d.summary[t];if(!s)return;var tot=s.PASS+s.FAIL+s.OTHER,pc=tot?Math.round(100*s.PASS/tot):0;
+      bars+='<div class="panel bar"><div class="top">'+t.toUpperCase()+'<span>'+pc+'% pass &middot; '+tot+' checks</span></div><div class="stack" title="'+s.PASS+' pass, '+s.FAIL+' fail, '+s.OTHER+' other">'+
+        '<i class="p" style="width:'+(tot?100*s.PASS/tot:0)+'%"></i><i class="f" style="width:'+(tot?100*s.FAIL/tot:0)+'%"></i><i class="o" style="width:'+(tot?100*s.OTHER/tot:0)+'%"></i></div></div>';
+    });
+    $("vbars").innerHTML=bars||'<div class="empty">No verdicts yet</div>';
+    $("matched").textContent="Showing "+d.rows.length+" of "+d.matched+" matching verdicts ("+d.all+" total)";
+    var h='<div class="row head"><span>Time</span><span>Test</span><span>Metric</span><span>Value</span><span>Limit</span><span>Verdict</span></div>';
+    d.rows.forEach(function(r){h+='<div class="row mono"><span>'+esc(r.timestamp)+'</span><span>'+esc(r.test)+'</span><span>'+esc(r.metric)+'</span><span>'+fmt(r.value)+'</span><span>'+fmt(r.threshold)+'</span><span>'+badge(r.verdict)+'</span></div>'});
+    $("vtable").innerHTML=d.rows.length?h:'<div class="empty" style="padding:24px">No verdicts match.</div>';
+  }).catch(function(){vBusy=false});
+}
+["f_test","f_verdict"].forEach(function(id){$(id).addEventListener("change",function(){loadVerdicts(true)})});
+var qt=null;$("f_q").addEventListener("input",function(){clearTimeout(qt);qt=setTimeout(function(){loadVerdicts(true)},250)});
+$("resetbtn").onclick=function(){
+  if(!confirm("Delete all collected results (CSV files)? This cannot be undone."))return;
+  api("/api/reset",{}).then(function(){toast("All results cleared","good");lastSig="";vSig="";poll();loadVerdicts(true)});
+};
+
+/* ---------------- settings tab ---------------- */
+var schema=null,cfgMeta=null,work=null,orig=null,curSec="global",errs={},dirty=false;
+function clone(o){return JSON.parse(JSON.stringify(o))}
+function secList(){return ["global"].concat(TESTS)}
+function secLabel(s){return s==="global"?schema.global.label:schema.tests[s].label}
+function loadSettings(){
+  return api("/api/config").then(function(r){
+    schema=r.data.schema;cfgMeta=r.data;
+    work={global:{},tests:{}};
+    schema.global.fields.forEach(function(f){work.global[f.key]=r.data.config[f.key]});
+    TESTS.forEach(function(t){
+      var src=r.data.config.tests[t]||{},o={enabled:!!src.enabled,thresholds:{}};
+      schema.tests[t].fields.forEach(function(f){o[f.key]=src[f.key]});
+      schema.tests[t].thresholds.forEach(function(m){var v=(src.thresholds||{})[m.key];o.thresholds[m.key]=v==null?"":v});
+      work.tests[t]=o;
+    });
+    orig=clone(work);errs={};dirty=false;renderSettings();updateSaveBar();
+  });
+}
+function goSettings(sec){curSec=sec||curSec;showTab("settings");if(work)renderSettings()}
+function fieldHtml(scope,f,val){
+  var id="f_"+scope+"_"+f.key,e=errs[scope+"."+f.key],h='<div class="field'+(e?" haserr":"")+'"><label class="lab" for="'+id+'">'+esc(f.label)+'</label>';
+  if(f.type==="bool"){h+='<label class="switch"><input type="checkbox" id="'+id+'" data-scope="'+scope+'" data-key="'+f.key+'"'+(val?" checked":"")+'><span class="sl"></span></label>'}
+  else{
+    var t=(f.type==="int"||f.type==="float")?"number":(f.type==="secret"?"password":"text"),a="";
+    if(t==="number"){a=' step="'+(f.type==="int"?"1":"any")+'"'+(f.min!=null?' min="'+f.min+'"':"")+(f.max!=null?' max="'+f.max+'"':"")}
+    h+='<input type="'+t+'" id="'+id+'" data-scope="'+scope+'" data-key="'+f.key+'" value="'+esc(val==null?"":val)+'"'+a+' autocomplete="'+(t==="password"?"new-password":"off")+'" spellcheck="false">';
+  }
+  if(f.help)h+='<small>'+esc(f.help)+'</small>';
+  if(e)h+='<em class="err">'+esc(e)+'</em>';
+  return h+'</div>';
+}
+function renderSettings(){
+  if(!schema)return;
+  var nav="";
+  secList().forEach(function(s){
+    var hasErr=Object.keys(errs).some(function(k){return k.split(".")[0]===s});
+    var on=s==="global"||work.tests[s].enabled;
+    nav+='<button data-sec="'+s+'" aria-selected="'+(s===curSec)+'"><span>'+esc(secLabel(s))+'</span><i class="dot'+(hasErr?" err":(on?"":" off"))+'" title="'+(hasErr?"needs attention":(on?"enabled":"disabled"))+'"></i></button>';
+  });
+  $("snav").innerHTML=nav;
+  var b="",ek=Object.keys(errs);
+  $("sbanner").innerHTML=(cfgMeta.demo?'<div class="demobox"><b>Demo mode:</b> changes apply immediately but are not written to config.json. Try switching on YouTube or iPerf3 here.</div>':
+    '<div class="demobox">Changes are saved to <b>'+esc(cfgMeta.saved_to||"config.json")+'</b> and applied to the next check.</div>')+
+    (ek.length?'<div class="errbox"><b>Please fix '+ek.length+' setting'+(ek.length>1?"s":"")+':</b><br>'+ek.map(function(k){return esc(k.replace(/\./g," / ").replace("thresholds","verdict rule"))+": "+esc(errs[k])}).join("<br>")+'</div>':"");
+  if(curSec==="global"){
+    b+='<h3>General</h3><p class="lead">How often checks run and how alerts are sent.</p><div class="fields">';
+    schema.global.fields.forEach(function(f){b+=fieldHtml("global",f,work.global[f.key])});
+    b+='</div>';
+  }else{
+    var sp=schema.tests[curSec],w=work.tests[curSec];
+    b+='<h3>'+esc(sp.label)+'</h3><p class="lead">Target settings and the verdict rules that decide PASS or FAIL.</p>';
+    b+='<div class="enrow"><label class="switch"><input type="checkbox" data-scope="'+curSec+'" data-key="enabled"'+(w.enabled?" checked":"")+'><span class="sl"></span></label>'+
+       '<div><b>'+(w.enabled?"Test is enabled":"Test is disabled")+'</b><small>Disabled tests are skipped in every round.</small></div></div>';
+    b+='<div class="fields">';sp.fields.forEach(function(f){b+=fieldHtml(curSec,f,w[f.key])});b+='</div>';
+    b+='<div class="sub-h">Verdict rules</div><small style="color:var(--muted)">Leave a box empty to turn that rule off.</small><div class="rules">';
+    sp.thresholds.forEach(function(m){
+      var e=errs[curSec+".thresholds."+m.key],id="t_"+curSec+"_"+m.key;
+      b+='<div class="rule field'+(e?" haserr":"")+'"><div class="rt">'+esc(m.label)+'<span>'+esc(m.unit)+'</span></div>'+
+         '<div class="inrow"><b>'+(m.rule==="max"?"&le;":"&ge;")+'</b><input type="number" step="any" min="0" id="'+id+'" data-scope="'+curSec+'" data-th="'+m.key+'" value="'+esc(w.thresholds[m.key])+'" placeholder="off" aria-label="'+esc(m.label)+' limit"></div>'+
+         '<small>'+esc(m.help)+'</small>'+(e?'<em class="err">'+esc(e)+'</em>':"")+'</div>';
+    });
+    b+='</div><div style="margin-top:24px"><button class="primary" data-saverun="'+curSec+'">Save and run this test now</button></div>';
+  }
+  $("sbody").innerHTML=b;
+}
+$("snav").addEventListener("click",function(e){var b=e.target.closest("button");if(b){curSec=b.dataset.sec;renderSettings()}});
+function onEdit(e){
+  var t=e.target;if(!t.dataset||!t.dataset.scope)return;
+  var sc=t.dataset.scope,v=t.type==="checkbox"?t.checked:t.value;
+  if(sc==="global")work.global[t.dataset.key]=v;
+  else if(t.dataset.th)work.tests[sc].thresholds[t.dataset.th]=v;
+  else work.tests[sc][t.dataset.key]=v;
+  if(t.dataset.key==="enabled"&&t.type==="checkbox")renderSettings();   // refresh heading + dot
+  dirty=JSON.stringify(work)!==JSON.stringify(orig);updateSaveBar();
+}
+$("sbody").addEventListener("input",onEdit);$("sbody").addEventListener("change",function(e){if(e.target.type==="checkbox")onEdit(e)});
+function updateSaveBar(){
+  var m=$("savemsg");
+  m.innerHTML=dirty?"<b>Unsaved changes</b>":"No changes";
+  $("savebtn").disabled=!dirty;$("discardbtn").disabled=!dirty;
+}
+function save(after){
+  return api("/api/config",{global:work.global,tests:work.tests}).then(function(r){
+    if(!r.ok){
+      errs=r.data.errors||{"_":"Could not save"};
+      var first=Object.keys(errs)[0].split(".")[0];if(secList().indexOf(first)>=0)curSec=first;
+      renderSettings();toast("<strong>Not saved</strong><br>Please fix the highlighted settings.","bad");return false;
+    }
+    errs={};
+    var c=r.data.config;
+    // take over the cleaned values from the server (e.g. password masked)
+    work.global.interval_seconds=c.interval_seconds;
+    work.tests.ftp.password=c.tests.ftp.password;
+    orig=clone(work);dirty=false;
+    cfgMeta.saved_to=cfgMeta.saved_to;renderSettings();updateSaveBar();
+    toast(r.data.warning?("<strong>Applied</strong><br>"+esc(r.data.warning)):(cfgMeta.demo?"<strong>Applied</strong> (demo mode - not written to disk)":"<strong>Saved</strong> to config.json and applied"),r.data.warning?"bad":"good");
+    poll();return true;
+  });
+}
+$("savebtn").onclick=function(){save()};
+$("discardbtn").onclick=function(){loadSettings().then(function(){toast("Changes discarded")})};
+$("sbody").addEventListener("click",function(e){
+  var b=e.target.closest("[data-saverun]");if(!b)return;
+  var name=b.dataset.saverun;work.tests[name].enabled=true;
+  save().then(function(ok){if(!ok)return;api("/api/run",{tests:[name]}).then(function(){toast("Running "+esc(secLabel(name))+" now...");showTab("overview");poll()})});
+});
+
+/* ---------------- start ---------------- */
+showTab(location.hash.replace("#","")||"overview",true);
+poll();setInterval(poll,2000);setInterval(tick,1000);
+setInterval(function(){if(curTab==="verdicts")loadVerdicts(false)},3000);
+})();
+</script>
+</body>
+</html>

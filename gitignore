@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+results/
+demo_results/
+live_demo_results/
+*.tmp
+.env

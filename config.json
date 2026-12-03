@@ -1,0 +1,56 @@
+{
+  "output_dir": "results",
+  "interval_seconds": 30,
+  "parallel": false,
+  "alert_webhook_url": "",
+  "dashboard": true,
+  "dashboard_refresh_seconds": 30,
+
+  "tests": {
+    "ping": {
+      "enabled": true,
+      "host": "8.8.8.8",
+      "count": 10,
+      "tcp_port": 443,
+      "thresholds": { "avg_ms": 100, "jitter_ms": 30, "loss_pct": 2 }
+    },
+    "http": {
+      "enabled": true,
+      "url": "https://proof.ovh.net/files/10Mb.dat",
+      "rate_limit_mbps": 20,
+      "max_seconds": 15,
+      "max_mb": 50,
+      "thresholds": { "throughput_mbps": 10 }
+    },
+    "ftp": {
+      "enabled": false,
+      "host": "ftp.example.com",
+      "port": 21,
+      "user": "",
+      "password": "",
+      "download_path": "/pub/testfile.bin",
+      "upload_path": "",
+      "upload_kb": 512,
+      "rate_limit_mbps": 10,
+      "max_seconds": 15,
+      "thresholds": { "dl_mbps": 5, "ul_mbps": 2 }
+    },
+    "youtube": {
+      "enabled": true,
+      "url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+      "segment_seconds": 10,
+      "max_height": 360,
+      "timeout": 60,
+      "thresholds": { "bitrate_mbps": 1 }
+    },
+    "iperf": {
+      "enabled": false,
+      "server": "iperf.he.net",
+      "port": 5201,
+      "duration": 5,
+      "udp": false,
+      "udp_bitrate": "10M",
+      "thresholds": { "throughput_mbps": 10 }
+    }
+  }
+}
